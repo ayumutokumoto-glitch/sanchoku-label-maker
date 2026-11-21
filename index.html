@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>産直ラベルメーカー</title>
+<meta name="description" content="産直農家向けの出荷荷札・船便ラベル・保管表示・POPを作って印刷するアプリ">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f5a33'/%3E%3Crect x='8' y='9' width='16' height='14' rx='2' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@700;900&family=Mochiy+Pop+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header>
+  <div class="brand"><i></i>産直ラベルメーカー</div>
+  <div class="farm">徳元農園（糸満市）</div>
+  <nav class="nav" aria-label="画面">
+    <button id="navHome" aria-pressed="true">テンプレート</button>
+    <button id="navDesign" aria-pressed="false">自由設計</button>
+  </nav>
+</header>
+
+<!-- ===== HOME ===== -->
+<div class="wrap" id="vHome">
+  <div class="sec-h"><h2>よく使うテンプレート</h2><p>押すとすぐ入力・印刷の画面に進みます</p></div>
+  <div class="favs" id="favs"></div>
+  <div class="designer-banner">
+    <div class="bigicon" id="dIcon"></div>
+    <div><b>自由設計で、自分だけのラベルを作る</b><span>文字・入力項目・帯・QRコードを置いて動かすだけ。作ったものはテンプレートとして保存できます。</span></div>
+    <button class="btn" id="openDesign">白紙から作る</button>
+  </div>
+  <div id="mineWrap" hidden><div class="sec-h"><h2>マイテンプレート</h2><p>自由設計で保存したもの</p></div><div class="tgrid" id="mine"></div></div>
+  <div class="sec-h"><h2>テンプレートの提案</h2><p>点線のカードは追加予定のアイデアです</p></div>
+  <div class="cats" id="cats"></div>
+  <section class="card roadmap" style="margin-top:24px">
+    <h2>使い方のコツ</h2>
+    <ul>
+      <li>入力した内容・位置の補正値・自作テンプレートは、このパソコンのブラウザに自動で保存されます</li>
+      <li>印刷画面では「倍率100%（実際のサイズ）」「余白なし」を選んでください</li>
+      <li>初めての台紙は「位置合わせ用の十字だけ印刷」で普通紙に試し刷りしてから本番へ</li>
+      <li>Excel・CSVは1行目に「品名」「入数」などの見出しがあれば、列を自動で合わせて取り込みます</li>
+      <li>別のパソコンで使うときは「設定の書き出し」で保存ファイルを作り、読み込みます</li>
+      <li>店舗名や品名は、一度入力したものが候補に出ます</li>
+    </ul>
+    <div class="rowbtns"><button class="btn" id="exportCfg">設定の書き出し</button><label class="btn" for="importCfg">設定の読み込み</label><input type="file" id="importCfg" accept=".json" hidden></div>
+  </section>
+</div>
+
+<!-- ===== EDIT ===== -->
+<div class="wrap" id="vEdit" hidden>
+  <div class="ebar">
+    <button class="btn" id="back">‹ テンプレート一覧</button>
+    <div class="tname"><div class="bigicon" id="eIcon"></div><div><b id="eName"></b><small id="eDesc"></small></div></div>
+    <button class="btn ml" id="toDesign">自由設計で編集</button><button class="btn" id="delTpl" style="color:#a33">このテンプレートを削除</button>
+  </div>
+  <div class="egrid">
+    <section class="card entry" aria-labelledby="entryH">
+      <h2 id="entryH">① 入力</h2>
+      <p class="hint">1行が1枚分です。右のプレビューにすぐ反映されます。</p>
+      <div class="common" id="common"></div>
+      <div class="tablewrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+      <div class="autonote" id="autonote"></div><div id="lists"></div>
+      <div class="rowbtns">
+        <button class="btn" id="addRow">＋ 行を追加</button>
+        <button class="btn" id="dupRow">最後の行をコピー</button>
+        <label class="btn" for="importFile">Excel・CSVから取り込み</label><input type="file" id="importFile" accept=".csv,.tsv,.txt,.xlsx,.xls" hidden>
+        <button class="btn" id="clearRows">入力をすべて消す</button>
+      </div>
+      <div class="summary"><span>枚数 <b id="cnt">0</b> 枚</span><span><b id="pgs">0</b> ページ</span></div>
+    </section>
+    <section class="card" aria-labelledby="prevH">
+      <h2 id="prevH">② 用紙とプレビュー</h2>
+      <p class="hint">普通紙のほか、エーワン・コクヨなどのシール台紙を品番で選べます。</p>
+      <div class="paper">
+        <div class="seg" role="group" aria-label="用紙の種類"><button id="mPlain" aria-pressed="true"></button><button id="mSheet" aria-pressed="false">シール台紙</button></div>
+        <div id="sheetPick" hidden>
+          <div class="filters">
+            <label for="fMaker">メーカー<select id="fMaker"></select></label>
+            <label for="fCount">面数<select id="fCount"></select></label>
+            <label for="fCode">品番で探す<input id="fCode" type="text" placeholder="例：28387、72212"></label>
+          </div>
+          <div class="sheetlist" id="sheetList" role="radiogroup" aria-label="台紙のレイアウト"></div>
+        </div>
+        <div class="detail" id="detail"></div>
+      </div>
+      <div class="previewbar">
+        <span id="perPage" style="color:var(--sub);font-size:13px"></span>
+        <div class="pager"><button id="prev" aria-label="前のページ">‹</button><span id="pageInfo">1 / 1</span><button id="next" aria-label="次のページ">›</button></div>
+      </div>
+      <div class="stage" id="stage"><div class="scaler" id="scaler"><div class="sheet" id="sheet"><div class="grid" id="grid"></div><div class="safe" id="safe"></div><div class="testmark" id="testmark"></div></div></div></div>
+    </section>
+    <aside class="card adj" aria-labelledby="adjH">
+      <h2 id="adjH">③ 印字位置の調整</h2>
+      <p class="hint">プリンターと用紙の組み合わせごとに記憶します。</p>
+      <h3>プリンター</h3>
+      <select id="printer" aria-label="プリンター"></select>
+      <div class="rowbtns" style="margin-top:6px"><input id="newPrinter" type="text" placeholder="プリンター名を追加" style="flex:1"><button class="btn" id="addPrinter">追加</button></div>
+      <h3>位置のずれ補正</h3>
+      <div class="nudge"><span>左右</span><div class="ctl"><button data-a="dx" data-d="-0.5" aria-label="左へ0.5mm">◀</button><input id="dx" type="number" step="0.1" aria-label="左右(mm)"><button data-a="dx" data-d="0.5" aria-label="右へ0.5mm">▶</button></div></div>
+      <div class="nudge"><span>上下</span><div class="ctl"><button data-a="dy" data-d="-0.5" aria-label="上へ0.5mm">▲</button><input id="dy" type="number" step="0.1" aria-label="上下(mm)"><button data-a="dy" data-d="0.5" aria-label="下へ0.5mm">▼</button></div></div>
+      <div class="nudge"><span>拡大率</span><div class="ctl"><button data-a="sc" data-d="-0.5" aria-label="縮小">−</button><input id="sc" type="number" step="0.1" aria-label="拡大率(%)"><button data-a="sc" data-d="0.5" aria-label="拡大">＋</button></div></div>
+      <small style="color:var(--sub)">単位：mm、拡大率は%（100で等倍）</small>
+      <div class="chk"><input type="checkbox" id="showSafe" checked><label for="showSafe">印字不可領域を表示</label></div>
+      <div class="chk"><input type="checkbox" id="showTest"><label for="showTest">位置合わせ用の十字を表示</label></div>
+      <button class="btn" id="resetAdj" style="width:100%">補正をゼロに戻す</button>
+      <div class="note">合わせ方：「位置合わせ用の十字」だけを普通紙に印刷し、台紙に重ねて光に透かします。ずれた分だけ上の数字を動かして、もう一度印刷します。</div>
+      <button class="btn" id="printTest" style="width:100%;margin-top:10px">位置合わせ用の十字だけ印刷</button>
+      <button class="btn primary printbtn" id="printBtn">印刷 / PDFで保存</button>
+      <p class="hint" style="margin:8px 0 0">印刷画面で「倍率100%（実際のサイズ）」「余白なし」を選んでください。</p>
+    </aside>
+  </div>
+</div>
+
+<!-- ===== DESIGN ===== -->
+<div class="wrap" id="vDesign" hidden>
+  <div class="dgrid">
+    <section class="card">
+      <h2>部品を置く</h2>
+      <p class="hint">押すと中央に追加されます。キャンバス上でドラッグして動かし、右下の青い角で大きさを変えます。</p>
+      <div class="parts">
+        <button data-add="text"><span class="pv">Aa</span>文字</button>
+        <button data-add="field"><span class="pv" style="color:#2b7fd9">{品名}</span>入力項目</button>
+        <button data-add="rect"><span class="pv"><span style="display:block;width:34px;height:14px;background:#2b6f6a;border-radius:3px"></span></span>帯・四角</button>
+        <button data-add="qr"><span class="pv">▦</span>QRコード</button>
+        <button data-add="line"><span class="pv"><span style="display:block;width:34px;height:2px;background:#333"></span></span>線</button>
+        <button data-add="circle"><span class="pv"><span style="display:block;width:22px;height:22px;border-radius:50%;background:#c22a1d"></span></span>丸・マーク</button>
+      </div>
+      <h2 style="margin-top:16px">重なり順</h2>
+      <div class="ellist" id="ellist"></div>
+    </section>
+    <section class="card">
+      <div class="dtools">
+        <label for="dSize" style="font-size:12px;font-weight:700;color:var(--sub)">大きさ</label>
+        <select id="dSize" style="width:auto"></select>
+        <div class="seg" role="group" aria-label="表示"><button id="showSample" aria-pressed="true">見本の文字</button><button id="showKeys" aria-pressed="false">項目名</button></div>
+      </div>
+      <div class="dstage" id="dstage"><div id="dcanvas"></div></div>
+      <div class="rowbtns">
+        <label for="dName" style="font-size:12px;font-weight:700;color:var(--sub);align-self:center">テンプレート名</label>
+        <input id="dName" type="text" style="max-width:260px">
+        <button class="btn primary" id="saveTpl">テンプレートとして保存して使う</button>
+      </div>
+    </section>
+    <aside class="card props" id="props"></aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div id="printRoot" aria-hidden="true"></div>
+<style id="pageStyle"></style>
+
+<script src="data/sheets.js"></script>
+<script src="assets/vendor/qrcode.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
