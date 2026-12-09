@@ -249,7 +249,33 @@ function openTpl(id){const T=TPL[id];st.tpl=id;st.page=0;
 
 /* ---------- edit ---------- */
 const adjKey=()=>st.printer+"|"+(st.mode==="plain"?"plain-"+st.plain:st.sheetId+(st.rotate?"-r":""));
-const getAdj=()=>st.adj[adjKey()]||(st.adj[adjKey()]={dx:0,dy:0,sc:100});
+/* この用紙だけの微調整（台紙の切れ目とのずれ）。旧版の拡大率(sc)は位置合わせへ移行したので捨てる */
+const getAdj=()=>{const a=st.adj[adjKey()]||(st.adj[adjKey()]={dx:0,dy:0});if("sc" in a){delete a.sc;a.legacy=1}return a};
+/* ---------- かんたん位置合わせ（プリンター×用紙の向きごと） ----------
+   実際の印字位置 X = a*x + b（x は画面上の設計位置）を測って求め、
+   印刷時に x' = k*x + t（k=1/a, t=-b/a）へ変換して打ち消す。
+   m は用紙の端から印字できない幅（実寸mm）。 */
+const CAL=LS.get("cal",{});
+const DEFM={t:5,r:5,b:5,l:5};
+const calKey=G=>st.printer+"|"+(G.pw>G.ph?"L":"P");
+function getCal(G){const c=CAL[calKey(G)];return c||{kx:1,ky:1,tx:0,ty:0,m:{...DEFM},none:true}}
+function printXf(G){const c=getCal(G),a=getAdj();return {kx:c.kx,ky:c.ky,tx:c.tx+c.kx*a.dx,ty:c.ty+c.ky*a.dy}}
+/* 設計座標での「印字できる範囲」 */
+function printable(G){const c=getCal(G),a=getAdj(),m=c.m;
+  return {x0:m.l-a.dx,y0:m.t-a.dy,x1:G.pw-m.r-a.dx,y1:G.ph-m.b-a.dy}}
+/* 1枚分のラベル。外枠（切り取り線・台紙の位置）はそのまま、中身だけ印字できる範囲に収める */
+function cellHTML(T,D,o,c,G,cls,rr){
+  let x0=c.x,y0=c.y,x1=c.x+c.w,y1=c.y+c.h;
+  if(st.fitSafe){const P=printable(G),pad=.4;
+    x0=Math.max(x0,P.x0+pad);y0=Math.max(y0,P.y0+pad);x1=Math.min(x1,P.x1-pad);y1=Math.min(y1,P.y1-pad);
+    if(x1-x0<c.w*.4||y1-y0<c.h*.4){x0=c.x;y0=c.y;x1=c.x+c.w;y1=c.y+c.h}}
+  const iw=+(x1-x0).toFixed(2),ih=+(y1-y0).toFixed(2);
+  return `<div class="cell${cls}" style="left:${c.x}mm;top:${c.y}mm;width:${c.w}mm;height:${c.h}mm;${rr}"><div class="ci" style="left:${(x0-c.x).toFixed(2)}mm;top:${(y0-c.y).toFixed(2)}mm;width:${iw}mm;height:${ih}mm">${o?labelInner(T,D,o,{w:iw,h:ih}):""}</div></div>`}
+function renderCalSummary(G){const c=getCal(G),n=v=>(+v).toFixed(1),pr=st.printers.find(p=>p.id===st.printer);
+  const ori=G.pw>G.ph?"横向き":"縦向き";
+  $("calSummary").className="calbox"+(c.none?" none":"");
+  $("calSummary").innerHTML=c.none?`<b>${esc(pr?pr.name:"")}・${ori}</b>はまだ位置合わせしていません。いまは紙の端から5mmを避けて印刷します。`:
+    `<b>${esc(pr?pr.name:"")}・${ori}</b>：位置合わせ済み（${c.date}）<br>プリンターの縮み 横<b>${(100/c.kx).toFixed(1)}%</b> 縦<b>${(100/c.ky).toFixed(1)}%</b> を自動で補正<br>印字できない幅 上<b>${n(c.m.t)}</b> 下<b>${n(c.m.b)}</b> 左<b>${n(c.m.l)}</b> 右<b>${n(c.m.r)}</b> mm`}
 function renderEntry(){
   const T=TPL[st.tpl],D=st.data[st.tpl];
   document.documentElement.style.setProperty("--accent",T.ac);document.documentElement.style.setProperty("--accent-soft",T.soft);
@@ -277,18 +303,20 @@ function fit(){const G=geometry(),w=$("stage").clientWidth-28,px=3.7795,k=Math.m
 function renderPreview(){
   const T=TPL[st.tpl],D=st.data[st.tpl],L=labels(T,D),G=geometry(),per=G.cells.length,pages=Math.max(1,Math.ceil(L.length/per));
   st.page=Math.min(st.page,pages-1);
-  const a=getAdj();$("grid").style.transform=`translate(${a.dx}mm,${a.dy}mm) scale(${a.sc/100})`;
+  const a=getAdj();$("grid").style.transform=`translate(${a.dx}mm,${a.dy}mm)`;
   const rr=G.round?"border-radius:3mm;":"";
   const die=st.mode==="sheet"?G.cells.map(c=>`<div class="die" style="left:${c.x}mm;top:${c.y}mm;width:${c.w}mm;height:${c.h}mm;${rr}"></div>`).join(""):"";
-  $("grid").innerHTML=G.cells.map((c,i)=>{const o=L[st.page*per+i]||null;return `<div class="cell${G.cut?" cut":""}" style="left:${c.x}mm;top:${c.y}mm;width:${c.w}mm;height:${c.h}mm;${rr}">${o?labelInner(T,D,o,c):""}</div>`}).join("")+die;
-  $("safe").style.display=st.safe?"block":"none";
-  const f=G.cells[0],l=G.cells[G.cells.length-1];
-  $("testmark").innerHTML=st.test?[[f.x,f.y],[l.x+l.w,l.y+l.h],[G.pw/2,G.ph/2]].map(([x,y])=>`<b style="left:${x-5}mm;top:${y-5}mm"></b>`).join("")+`<em style="left:${G.pw/2+6}mm;top:${G.ph/2+1}mm">先頭の左上・最後の右下・用紙中心</em>`:"";
+  $("grid").innerHTML=G.cells.map((c,i)=>cellHTML(T,D,L[st.page*per+i]||null,c,G,G.cut?" cut":"",rr)).join("")+die;
+  const cal=getCal(G),m=cal.m,sf=$("safe");
+  sf.style.display=st.safe?"block":"none";
+  Object.assign(sf.style,{left:m.l+"mm",top:m.t+"mm",width:(G.pw-m.l-m.r)+"mm",height:(G.ph-m.t-m.b)+"mm"});
+  sf.innerHTML=`<em>印字できる範囲（${cal.none?"目安：端から5mm":"位置合わせで測った値"}）</em>`;
+  renderCalSummary(G);
   $("cnt").textContent=L.length;$("pgs").textContent=L.length?pages:0;
   $("pageInfo").textContent=`${st.page+1} / ${pages}`;
   $("perPage").textContent=`1ページ ${per}枚・${G.pw>G.ph?"横向き":"縦向き"}`;
   $("mPlain").textContent=`普通紙 A4（${PLAIN[st.plain].name}）`;
-  $("dx").value=a.dx;$("dy").value=a.dy;$("sc").value=a.sc;
+  $("dx").value=a.dx;$("dy").value=a.dy;
   renderDetail();fit();saveSoon();
 }
 function remember(T,k,v){v=String(v||"").trim();if(!v)return;const H=HIST[T.id]||(HIST[T.id]={}),a=H[k]||(H[k]=[]);
@@ -438,7 +466,7 @@ $("addRow").onclick=()=>{const T=TPL[st.tpl];const r=T.cols.map(c=>c.t==="sel"?c
 $("dupRow").onclick=()=>{const R=st.data[st.tpl].rows;if(R.length){R.push([...R[R.length-1]]);renderEntry()}};
 $("clearRows").onclick=()=>{if(!confirm("入力表をすべて消します。よろしいですか？"))return;const T=TPL[st.tpl];
   st.data[st.tpl].rows=[[...T.cols.map(c=>c.t==="sel"?c.opts[0]:c.t==="date"?TODAY:""),1]];renderEntry()};
-$("printBtn").onclick=()=>doPrint(false);$("printTest").onclick=()=>doPrint(true);
+$("printBtn").onclick=()=>doPrint();
 $("prev").onclick=()=>{st.page=Math.max(0,st.page-1);renderPreview()};
 $("next").onclick=()=>{st.page++;renderPreview()};
 function renderPrinters(){$("printer").innerHTML=st.printers.map(p=>`<option value="${p.id}"${p.id===st.printer?" selected":""}>${esc(p.name)}</option>`).join("")}
@@ -446,37 +474,90 @@ $("printer").onchange=e=>{st.printer=e.target.value;LS.set("printer",st.printer)
 $("addPrinter").onclick=()=>{const n=$("newPrinter").value.trim();if(!n)return;const p={id:"p"+Date.now().toString(36),name:n};st.printers.push(p);st.printer=p.id;
   LS.set("printers",st.printers);LS.set("printer",st.printer);$("newPrinter").value="";renderPrinters();renderPreview();toast(`「${n}」を追加しました。このプリンター用に位置を合わせてください`)};
 renderPrinters();
-["dx","dy","sc"].forEach(id=>$(id).addEventListener("input",e=>{getAdj()[id]=+e.target.value||0;renderPreview()}));
+["dx","dy"].forEach(id=>$(id).addEventListener("input",e=>{getAdj()[id]=+e.target.value||0;renderPreview()}));
 document.querySelectorAll(".nudge button").forEach(b=>b.addEventListener("click",()=>{const a=b.dataset.a,v=getAdj();v[a]=Math.round((v[a]+ +b.dataset.d)*10)/10;renderPreview()}));
 $("showSafe").onchange=e=>{st.safe=e.target.checked;renderPreview()};
-$("showTest").onchange=e=>{st.test=e.target.checked;renderPreview()};
-$("resetAdj").onclick=()=>{st.adj[adjKey()]={dx:0,dy:0,sc:100};renderPreview()};
+$("resetAdj").onclick=()=>{st.adj[adjKey()]={dx:0,dy:0};renderPreview()};
+st.fitSafe=LS.get("fitSafe",true);$("fitSafe").checked=st.fitSafe;
+$("fitSafe").onchange=e=>{st.fitSafe=e.target.checked;LS.set("fitSafe",st.fitSafe);renderPreview()};
 window.addEventListener("resize",()=>{if(st.view==="edit")fit();if(st.view==="design")renderDesign()});
 if(window.ResizeObserver)new ResizeObserver(()=>{if(st.view==="edit")fit()}).observe($("stage"));
 showView("home");
 
 /* ---------- 印刷 ---------- */
-function doPrint(testOnly){
-  const T=TPL[st.tpl],D=st.data[st.tpl],L=labels(T,D),G=geometry(),per=G.cells.length,a=getAdj();
-  if(!testOnly&&!L.length){toast("印刷するデータがありません");return}
-  const pages=testOnly?1:Math.ceil(L.length/per),rr=G.round?"border-radius:3mm;":"";
-  let html="";
-  for(let p=0;p<pages;p++){
-    let inner;
-    if(testOnly){
-      inner=G.cells.map(c=>`<div class="pdie" style="left:${c.x}mm;top:${c.y}mm;width:${c.w}mm;height:${c.h}mm;${rr}"></div>`).join("")+
-        G.cells.map(c=>[[c.x,c.y],[c.x+c.w,c.y+c.h]].map(([x,y])=>`<b class="pcross" style="left:${x-5}mm;top:${y-5}mm"></b>`).join("")).join("")+
-        `<div class="pnote" style="left:${G.pw/2-60}mm;top:${G.ph/2-4}mm">位置合わせ用：普通紙に印刷して台紙と重ね、ずれを測ってください（補正 左右${a.dx} 上下${a.dy} 拡大${a.sc}%）</div>`;
-    }else{
-      inner=G.cells.map((c,i)=>{const o=L[p*per+i];if(!o)return"";return `<div class="cell${G.cut?" cut":""}" style="left:${c.x}mm;top:${c.y}mm;width:${c.w}mm;height:${c.h}mm;${rr}">${labelInner(T,D,o,c)}</div>`}).join("");
-    }
-    html+=`<div class="pp" style="width:${G.pw}mm;height:${G.ph}mm"><div class="pg" style="transform:translate(${a.dx}mm,${a.dy}mm) scale(${a.sc/100})">${inner}</div></div>`;
-  }
+function sendToPrinter(html,G){
   $("printRoot").innerHTML=html;
   $("pageStyle").textContent=`@page{size:${G.pw}mm ${G.ph}mm;margin:0}`;
-  const go=()=>{window.print()};
-  (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(go,80));
+  (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>window.print(),80));
 }
+function doPrint(){
+  const T=TPL[st.tpl],D=st.data[st.tpl],L=labels(T,D),G=geometry(),per=G.cells.length,X=printXf(G);
+  if(!L.length){toast("印刷するデータがありません");return}
+  const pages=Math.ceil(L.length/per),rr=G.round?"border-radius:3mm;":"";
+  let html="";
+  for(let p=0;p<pages;p++){
+    const inner=G.cells.map((c,i)=>{const o=L[p*per+i];return o?cellHTML(T,D,o,c,G,G.cut?" cut":"",rr):""}).join("");
+    html+=`<div class="pp" style="width:${G.pw}mm;height:${G.ph}mm"><div class="pg" style="transform:translate(${X.tx}mm,${X.ty}mm) scale(${X.kx},${X.ky})">${inner}</div></div>`;
+  }
+  sendToPrinter(html,G);
+}
+/* 位置合わせシート：補正なし（素のプリンター）で印刷する */
+const CALA=20;
+function calSheet(G){
+  const W=G.pw,H=G.ph,LB=W-3*CALA,LC=H-3*CALA,t=.25;
+  const ln=(x,y,w,h)=>`<div class="cl" style="left:${x}mm;top:${y}mm;width:${w}mm;height:${h}mm"></div>`;
+  const tx=(x,y,s,txt,fs=2.4,bold)=>`<div class="ct" style="left:${x}mm;top:${y}mm;font-size:${fs}mm;${bold?"font-weight:700;":""}${s||""}">${txt}</div>`;
+  let h="";
+  // A 十字
+  h+=ln(CALA-8,CALA-t/2,16,t)+ln(CALA-t/2,CALA-8,t,16)+tx(CALA-6,CALA-7,"","A",3.4,1);
+  // B 横線・C 縦線（A とも互いにも触れない位置。長さの比でプリンターの縮みを求める）
+  const bx0=CALA+20,by0=CALA+10,cx0=CALA+10,cy0=CALA+20;
+  h+=ln(bx0,by0-t/2,LB,t)+ln(bx0-.2,by0-5,.4,10)+ln(bx0+LB-.2,by0-5,.4,10)+tx(bx0+LB/2-14,by0+3,"","B　横線（端の棒から棒まで）",3,1);
+  for(let x=10;x<LB;x+=10)h+=ln(bx0+x-t/2,by0-1.5,t,3);
+  h+=ln(cx0-t/2,cy0,t,LC)+ln(cx0-5,cy0-.2,10,.4)+ln(cx0-5,cy0+LC-.2,10,.4)+tx(cx0+3,cy0+LC/2-2,"","C　縦線（棒から棒まで）",3,1);
+  for(let y=10;y<LC;y+=10)h+=ln(cx0-1.5,cy0+y-t/2,3,t);
+  // 四辺の目盛り：端から d mm の位置に短い線と数字
+  for(let d=1;d<=12;d++){const L1=d%2?-9:4.5,fs=2;
+    h+=ln(W/2-3,d-t/2,6,t)+tx(W/2+L1,d-1,"",d,fs);
+    h+=ln(W/2-3,H-d-t/2,6,t)+tx(W/2+L1,H-d-1,"",d,fs);
+    h+=ln(d-t/2,H/2-3,t,6)+tx(d-1,H/2+(d%2?-6.5:4),"",d,fs);
+    h+=ln(W-d-t/2,H/2-3,t,6)+tx(W-d-1,H/2+(d%2?-6.5:4),"",d,fs);}
+  h+=tx(W/2-6,13.5,"","↑上",2.6,1)+tx(W/2-6,H-16,"","↓下",2.6,1)+tx(14,H/2-1,"","←左",2.6,1)+tx(W-24,H/2-1,"","右→",2.6,1);
+  const pr=st.printers.find(p=>p.id===st.printer);
+  h+=`<div class="ct" style="left:${W/2-55}mm;top:${H/2-18}mm;width:110mm;white-space:normal;font-size:3.2mm;line-height:1.5">
+    <b style="font-size:4.2mm">位置合わせシート</b>（${esc(pr?pr.name:"")}・${W>H?"横向き":"縦向き"}・${TODAY}）<br>
+    1. A の十字の中心から、紙の左端までと上端までを測る（設計 ${CALA}mm）<br>
+    2. B の横線、C の縦線の長さを測る（設計 ${LB}mm / ${LC}mm）<br>
+    3. 上下左右の端の目盛りで、印刷されている一番小さい数字を読む<br>
+    4. アプリの「かんたん位置合わせ」に入力して保存</div>`;
+  return `<div class="pp" style="width:${W}mm;height:${H}mm">${h}</div>`;
+}
+function openCal(){const G=geometry(),c=getCal(G),pr=st.printers.find(p=>p.id===st.printer);
+  $("calFor").textContent=`対象：${pr?pr.name:""}・用紙の${G.pw>G.ph?"横向き":"縦向き"}（A4 ${G.pw}×${G.ph}mm）。プリンターと向きごとに1回だけ行えば、どの用紙・台紙にも使われます。`;
+  $("eA1").textContent=`ぴったりなら ${CALA}`;$("eA2").textContent=`ぴったりなら ${CALA}`;
+  $("eB").textContent=`ぴったりなら ${G.pw-3*CALA}`;$("eC").textContent=`ぴったりなら ${G.ph-3*CALA}`;
+  const r=c.raw||{};["A1","A2","B","C","Mt","Mb","Ml","Mr"].forEach(k=>$("c"+k).value=r[k]??"");
+  $("calErr").textContent="";$("calModal").hidden=false;$("cA1").focus()}
+function saveCal(){
+  const G=geometry(),v=k=>{const x=$("c"+k).value.trim();return x===""?null:+x},E=m=>{$("calErr").textContent=m};
+  const A1=v("A1"),A2=v("A2"),B=v("B"),C=v("C"),M={t:v("Mt"),b:v("Mb"),l:v("Ml"),r:v("Mr")};
+  if(A1==null||A2==null)return E("A の2か所（左端まで・上端まで）を入れてください");
+  if(Math.abs(A1-CALA)>12||Math.abs(A2-CALA)>12)return E(`A の値が ${CALA}mm から大きく離れています。十字の中心から紙の端までを測っているか確認してください`);
+  const LB=G.pw-3*CALA,LC=G.ph-3*CALA,B1=B??LB,C1=C??LC;
+  if(Math.abs(B1/LB-1)>.08||Math.abs(C1/LC-1)>.08)return E("B・C の長さが設計値から8%以上ずれています。印刷画面の倍率が100%（実際のサイズ）になっているか確認して、刷り直してください");
+  for(const k in M){if(M[k]==null)return E("四辺の目盛りの数字を4つとも入れてください（全部見えていれば 1）");if(M[k]<0||M[k]>15)return E("目盛りの数字は 0〜12 で入れてください")}
+  const ax=B1/LB,ay=C1/LC,bx=A1-ax*CALA,by=A2-ay*CALA;
+  // 目盛り d は設計位置。実際の位置へ直して「端から印字できない幅」にする（+0.5mm の余裕）
+  const m={l:Math.max(0,ax*M.l+bx)+.5,t:Math.max(0,ay*M.t+by)+.5,r:Math.max(0,G.pw-(ax*(G.pw-M.r)+bx))+.5,b:Math.max(0,G.ph-(ay*(G.ph-M.b)+by))+.5};
+  CAL[calKey(G)]={kx:1/ax,ky:1/ay,tx:-bx/ax,ty:-by/ay,m,date:TODAY,raw:{A1,A2,B,C,Mt:M.t,Mb:M.b,Ml:M.l,Mr:M.r}};
+  for(const k in st.adj)if(k.startsWith(st.printer+"|")&&st.adj[k].legacy)st.adj[k]={dx:0,dy:0};/* 旧版の手動補正は位置合わせに置き換え */
+  LS.set("cal",CAL);$("calModal").hidden=true;renderPreview();
+  toast(`保存しました。ずれ 左右${(bx+ (ax-1)*CALA).toFixed(1)}mm・上下${(by+(ay-1)*CALA).toFixed(1)}mm と縮尺を自動で補正します`);
+}
+$("openCal").onclick=openCal;$("calClose").onclick=()=>{$("calModal").hidden=true};$("calSave").onclick=saveCal;
+$("printCal").onclick=()=>{const G=geometry();sendToPrinter(calSheet(G),G)};
+$("calReset").onclick=()=>{const G=geometry();if(!CAL[calKey(G)]){$("calModal").hidden=true;return}if(!confirm("このプリンター・向きの位置合わせを消します。よろしいですか？"))return;delete CAL[calKey(G)];LS.set("cal",CAL);$("calModal").hidden=true;renderPreview()};
+$("calModal").addEventListener("keydown",e=>{if(e.key==="Escape")$("calModal").hidden=true});
 window.addEventListener("afterprint",()=>{$("printRoot").innerHTML=""});
 
 /* ---------- Excel・CSV 取り込み ---------- */
@@ -528,12 +609,12 @@ $("importFile").addEventListener("change",async e=>{
 });
 
 /* ---------- 設定の書き出し・読み込み ---------- */
-$("exportCfg").onclick=()=>{const all={};for(const k of ["data","adj","printers","printer","mine","sheetOverrides","history"])all[k]=LS.get(k,null);
+$("exportCfg").onclick=()=>{const all={};for(const k of ["data","adj","printers","printer","mine","sheetOverrides","history","cal","fitSafe"])all[k]=LS.get(k,null);
   saveSoon();all.data=st.data;all.adj=st.adj;
   const b=new Blob([JSON.stringify({app:"sanchoku-label-maker",version:1,saved:new Date().toISOString(),...all},null,1)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`ラベルメーカー設定_${TODAY}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $("importCfg").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   try{const j=JSON.parse(await f.text());if(j.app!=="sanchoku-label-maker")throw new Error("このアプリの設定ファイルではありません");
     if(!confirm("今のパソコンの入力内容・補正値・自作テンプレートを、ファイルの内容で置き換えます。よろしいですか？"))return;
-    for(const k of ["data","adj","printers","printer","mine","sheetOverrides","history"])if(j[k]!=null)LS.set(k,j[k]);
+    for(const k of ["data","adj","printers","printer","mine","sheetOverrides","history","cal","fitSafe"])if(j[k]!=null)LS.set(k,j[k]);
     location.reload()}catch(err){toast("読み込めませんでした："+err.message)}});

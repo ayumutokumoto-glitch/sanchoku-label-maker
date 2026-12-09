@@ -95,16 +95,17 @@
       <h3>プリンター</h3>
       <select id="printer" aria-label="プリンター"></select>
       <div class="rowbtns" style="margin-top:6px"><input id="newPrinter" type="text" placeholder="プリンター名を追加" style="flex:1"><button class="btn" id="addPrinter">追加</button></div>
-      <h3>位置のずれ補正</h3>
-      <div class="nudge"><span>左右</span><div class="ctl"><button data-a="dx" data-d="-0.5" aria-label="左へ0.5mm">◀</button><input id="dx" type="number" step="0.1" aria-label="左右(mm)"><button data-a="dx" data-d="0.5" aria-label="右へ0.5mm">▶</button></div></div>
-      <div class="nudge"><span>上下</span><div class="ctl"><button data-a="dy" data-d="-0.5" aria-label="上へ0.5mm">▲</button><input id="dy" type="number" step="0.1" aria-label="上下(mm)"><button data-a="dy" data-d="0.5" aria-label="下へ0.5mm">▼</button></div></div>
-      <div class="nudge"><span>拡大率</span><div class="ctl"><button data-a="sc" data-d="-0.5" aria-label="縮小">−</button><input id="sc" type="number" step="0.1" aria-label="拡大率(%)"><button data-a="sc" data-d="0.5" aria-label="拡大">＋</button></div></div>
-      <small style="color:var(--sub)">単位：mm、拡大率は%（100で等倍）</small>
-      <div class="chk"><input type="checkbox" id="showSafe" checked><label for="showSafe">印字不可領域を表示</label></div>
-      <div class="chk"><input type="checkbox" id="showTest"><label for="showTest">位置合わせ用の十字を表示</label></div>
-      <button class="btn" id="resetAdj" style="width:100%">補正をゼロに戻す</button>
-      <div class="note">合わせ方：「位置合わせ用の十字」だけを普通紙に印刷し、台紙に重ねて光に透かします。ずれた分だけ上の数字を動かして、もう一度印刷します。</div>
-      <button class="btn" id="printTest" style="width:100%;margin-top:10px">位置合わせ用の十字だけ印刷</button>
+      <h3>かんたん位置合わせ</h3>
+      <div class="calbox" id="calSummary"></div>
+      <button class="btn primary" id="openCal" style="width:100%;margin-top:8px">位置合わせをする（測って入力するだけ）</button>
+      <div class="chk"><input type="checkbox" id="fitSafe" checked><label for="fitSafe">印字できない所を避けて、ラベルの中身を内側に収める</label></div>
+      <div class="chk"><input type="checkbox" id="showSafe" checked><label for="showSafe">印字できる範囲をプレビューに表示</label></div>
+      <details class="fine"><summary>この用紙だけの微調整（台紙の切れ目とのずれ）</summary>
+        <div class="nudge"><span>左右</span><div class="ctl"><button data-a="dx" data-d="-0.5" aria-label="左へ0.5mm">◀</button><input id="dx" type="number" step="0.1" aria-label="左右(mm)"><button data-a="dx" data-d="0.5" aria-label="右へ0.5mm">▶</button></div></div>
+        <div class="nudge"><span>上下</span><div class="ctl"><button data-a="dy" data-d="-0.5" aria-label="上へ0.5mm">▲</button><input id="dy" type="number" step="0.1" aria-label="上下(mm)"><button data-a="dy" data-d="0.5" aria-label="下へ0.5mm">▼</button></div></div>
+        <small style="color:var(--sub)">単位：mm。縮尺は位置合わせで自動補正されます。</small>
+        <button class="btn" id="resetAdj" style="width:100%;margin-top:6px">微調整をゼロに戻す</button>
+      </details>
       <button class="btn primary printbtn" id="printBtn">印刷 / PDFで保存</button>
       <p class="hint" style="margin:8px 0 0">印刷画面で「倍率100%（実際のサイズ）」「余白なし」を選んでください。</p>
     </aside>
@@ -146,6 +147,32 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 <div id="printRoot" aria-hidden="true"></div>
+<div class="modal" id="calModal" hidden role="dialog" aria-modal="true" aria-labelledby="calH">
+  <div class="mbox">
+    <h2 id="calH">かんたん位置合わせ</h2>
+    <p class="hint" id="calFor"></p>
+    <ol class="steps">
+      <li><b>位置合わせシートを印刷</b>：普通紙に1枚。印刷画面は「倍率100%（実際のサイズ）」「余白なし」、ふだんラベルを刷るときと同じ設定で。
+        <div><button class="btn" id="printCal">位置合わせシートを印刷</button></div></li>
+      <li><b>定規で4か所を測る</b>（0.5mm単位で十分です）
+        <div class="cgrid">
+          <label for="cA1">A 十字の中心 → 紙の<b>左端</b><span><input id="cA1" type="number" step="0.1"> mm</span><small id="eA1"></small></label>
+          <label for="cA2">A 十字の中心 → 紙の<b>上端</b><span><input id="cA2" type="number" step="0.1"> mm</span><small id="eA2"></small></label>
+          <label for="cB">B 横線の長さ<span><input id="cB" type="number" step="0.1"> mm</span><small id="eB"></small></label>
+          <label for="cC">C 縦線の長さ<span><input id="cC" type="number" step="0.1"> mm</span><small id="eC"></small></label>
+        </div></li>
+      <li><b>四辺の目盛りを読む</b>：紙の端にある目盛りで、<b>印刷されている一番小さい数字</b>
+        <div class="cgrid four">
+          <label for="cMt">上<span><input id="cMt" type="number" step="1" min="0" max="15"></span></label>
+          <label for="cMb">下<span><input id="cMb" type="number" step="1" min="0" max="15"></span></label>
+          <label for="cMl">左<span><input id="cMl" type="number" step="1" min="0" max="15"></span></label>
+          <label for="cMr">右<span><input id="cMr" type="number" step="1" min="0" max="15"></span></label>
+        </div></li>
+    </ol>
+    <p class="calerr" id="calErr" role="alert"></p>
+    <div class="rowbtns" style="justify-content:flex-end"><button class="btn" id="calReset">位置合わせを消す</button><button class="btn" id="calClose">閉じる</button><button class="btn primary" id="calSave">計算して保存</button></div>
+  </div>
+</div>
 <style id="pageStyle"></style>
 
 <script src="data/sheets.js"></script>

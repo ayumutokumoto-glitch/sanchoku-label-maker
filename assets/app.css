@@ -131,11 +131,12 @@ td.copies input{width:58px}
 .stage{background:#9aa39c;border-radius:10px;padding:14px;overflow:hidden}
 .scaler{position:relative;margin:0 auto}
 .sheet{position:absolute;left:0;top:0;background:#fff;transform-origin:0 0;box-shadow:0 6px 22px rgba(0,0,0,.28);overflow:hidden}
-.grid{position:absolute;inset:0;transform-origin:50% 50%}
-.safe{position:absolute;inset:5mm;border:.3mm dashed rgba(200,40,40,.55);pointer-events:none}
-.safe::after{content:"プリンターの印字不可領域（約5mm）";position:absolute;left:2mm;top:1mm;font-size:3.2mm;color:rgba(200,40,40,.8)}
+.grid{position:absolute;inset:0;transform-origin:0 0}
+.safe{position:absolute;border:.3mm dashed rgba(200,40,40,.6);pointer-events:none;box-shadow:0 0 0 300mm rgba(200,40,40,.07)}
+.safe em{position:absolute;left:1mm;top:-4.4mm;font-style:normal;font-size:3mm;color:rgba(200,40,40,.85);white-space:nowrap}
 .die{position:absolute;border:.25mm solid #b9c2bb;pointer-events:none}
 .cell{position:absolute;container-type:size;overflow:hidden;background:#fff}
+.ci{position:absolute;container-type:size;overflow:hidden}
 .cell.cut{outline:.3mm dashed #888;outline-offset:-.15mm}
 .cell.tc{position:relative;box-shadow:0 2px 8px rgba(0,0,0,.18);flex:none}
 .testmark{position:absolute;pointer-events:none;inset:0}
@@ -231,7 +232,9 @@ label.btn{display:inline-flex;align-items:center}
   #printRoot{display:block}
   .pp{position:relative;overflow:hidden;break-after:page;page-break-after:always;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .pp:last-child{break-after:auto;page-break-after:auto}
-  .pg{position:absolute;inset:0;transform-origin:50% 50%}
+  .pg{position:absolute;inset:0;transform-origin:0 0}
+  .cl{position:absolute;background:#000}
+  .ct{position:absolute;font-family:sans-serif;color:#000;white-space:nowrap;line-height:1}
   .pdie{position:absolute;border:.25mm dashed #888}
   .pcross{position:absolute;width:10mm;height:10mm}
   .pcross::before,.pcross::after{content:"";position:absolute;background:#d1241f}
@@ -239,3 +242,21 @@ label.btn{display:inline-flex;align-items:center}
   .pcross::after{top:4.85mm;left:0;height:.3mm;width:10mm}
   .pnote{position:absolute;width:120mm;font-size:3mm;color:#d1241f;text-align:center;font-family:sans-serif}
 }
+.calbox{font-size:12.5px;padding:10px;border-radius:10px;background:#f6f8f4;line-height:1.6}
+.calbox b{font-variant-numeric:tabular-nums}
+.calbox.none{background:#fff7ec;color:#7a4a12}
+details.fine{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+details.fine summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--sub);margin-bottom:8px}
+.modal{position:fixed;inset:0;background:rgba(20,28,24,.45);display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px;z-index:30;overflow:auto}
+.mbox{background:#fff;border-radius:14px;padding:20px;max-width:640px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.mbox h2{margin:0 0 4px;font-family:var(--f-display);font-weight:900;font-size:19px}
+.steps{padding-left:20px;margin:10px 0;display:grid;gap:14px;font-size:13.5px}
+.steps li>div{margin-top:8px}
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cgrid.four{grid-template-columns:repeat(4,1fr)}
+@media (max-width:560px){.cgrid,.cgrid.four{grid-template-columns:1fr 1fr}}
+.cgrid label{display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+.cgrid label span{display:flex;align-items:center;gap:6px}
+.cgrid label input{max-width:110px}
+.cgrid small{color:var(--sub);font-size:11.5px}
+.calerr{color:#a33;font-size:13px;min-height:1em;margin:4px 0}
